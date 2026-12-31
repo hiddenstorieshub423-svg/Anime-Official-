@@ -1,0 +1,27 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = '''
+    unzip -o anime-official-netlify-publish-ready.zip \
+      index.html manifest.json icon-192.png icon-512.png og.jpg -d dist &&
+    unzip -o anime-official-netlify-publish-ready.zip 'netlify/functions/*.mjs'
+  '''
+  publish = "dist"
+
+[functions]
+  directory = "netlify/functions"
+
+[[redirects]]
+  from = "/api/moderation-status"
+  to = "/.netlify/functions/moderation-status"
+  status = 200
+
+[[redirects]]
+  from = "/api/moderation-admin"
+  to = "/.netlify/functions/moderation-admin"
+  status = 200
+
+[[redirects]]
+  from = "/api/public-config"
+  to = "/.netlify/functions/public-config"
+  status = 200
