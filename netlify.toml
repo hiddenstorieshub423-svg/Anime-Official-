@@ -1,0 +1,23 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# The publish directory is a folder in this repository, never a web address.
+# This value overrides the one in the project settings.
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/moderation-status"
+  to = "/.netlify/functions/moderation-status"
+  status = 200
+
+[[redirects]]
+  from = "/api/moderation-admin"
+  to = "/.netlify/functions/moderation-admin"
+  status = 200
+
+[[redirects]]
+  from = "/api/public-config"
+  to = "/.netlify/functions/public-config"
+  status = 200
+
