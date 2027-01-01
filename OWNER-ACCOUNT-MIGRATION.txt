@@ -1,0 +1,25 @@
+ANIME OFFICIAL OWNER ACCOUNT PRESERVATION
+
+IMPORTANT
+The uploaded cloud-foundation ZIP did not contain the account data from the owner's phone/browser. The public Netlify page cannot expose browser localStorage or IndexedDB. Do not delete the old app data, clear browser storage, uninstall the app, or log out until a backup is made.
+
+WHAT THIS UPDATE ADDS
+- Settings now includes “Export account backup”.
+- While signed in as the owner (username animeofficial), open Settings and choose Export account backup.
+- The app downloads anime-official-owner-backup.json with the owner profile and locally stored app data that the browser can read.
+- Passwords and authentication/session tokens are deliberately excluded. A cloud account must be created/verified with a new password; never put a password into a backup file.
+
+MIGRATION WORKFLOW
+1. Keep the old deployed app and its browser data unchanged.
+2. Deploy this updated package to a test/staging Netlify site first.
+3. Sign in as the owner on the same browser/device that has the original account data.
+4. In Settings, export the owner backup. If the deployed site uses a different origin/domain from the old deployment, this new site cannot see the old site's storage; export must be run by code on the original origin. Do not assume a new deploy preview can read old preview storage.
+5. Upload the resulting anime-official-owner-backup.json to the project maintainer for inspection and mapping into the cloud schema.
+6. Only after owner identity and profile data are verified should the cloud owner role be assigned. Never make the first account on a public deployment the permanent owner automatically.
+
+SECURITY / LIMITATIONS
+- This is a backup/export step, not a completed automatic cloud migration.
+- It does not migrate passwords, and does not claim that all media bytes can be exported if they are stored as browser-managed object URLs or external URLs.
+- Keep the JSON private: it can contain personal profile details, posts, comments, and other device data.
+- Do not expose SUPABASE_SERVICE_ROLE_KEY in index.html or public client code.
+- The cloud foundation still requires a real owner-verification process and migration of social data/media before production use.
