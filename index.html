@@ -1076,7 +1076,8 @@ $("#doSu").onclick=async()=>{
       const {data,error}=await cloudClient.auth.signUp({email,password:pass,options:{data:{username:user,display_name:name,phone:$("#suP").value.trim(),age:$("#suA").value,interests:[...interests]}}});
       if(error)throw error;
       if(!data.session){toast("Check your email to confirm your account, then sign in.");$("#as").style.display="none";$("#al").style.display="block";return;}
-      const acc={id:data.user.id,name,username:user,email,phone:$("#suP").value.trim(),age:$("#suA").value,interests:[...interests],avatar:null,banner:null,bio:"",following:0,followers:0,likes:0,created:Date.now(),private:false,owner:false,followingList:[],followersList:[]};
+      const {data:ownerProfile}=await cloudClient.from('ao_profiles').select('is_owner,followers_count,likes_count,favorites_count,comments_count,created_at').eq('id',data.user.id).maybeSingle();
+      const acc={id:data.user.id,name,username:user,email,phone:$("#suP").value.trim(),age:$("#suA").value,interests:[...interests],avatar:null,banner:null,bio:"",following:0,followers:Number(ownerProfile?.followers_count)||0,likes:Number(ownerProfile?.likes_count)||0,favorites:Number(ownerProfile?.favorites_count)||0,comments:Number(ownerProfile?.comments_count)||0,created:ownerProfile?.created_at?new Date(ownerProfile.created_at).getTime():Date.now(),private:false,owner:!!ownerProfile?.is_owner,is_owner:!!ownerProfile?.is_owner,followingList:[],followersList:[]};
       session={...acc};localStorage.setItem("ao-session",JSON.stringify(session));
       toast("Cloud account created. Your login is available on other devices.");enter();
     }catch(e){toast(e.message||"Cloud signup failed");}
@@ -1101,11 +1102,11 @@ $("#doLi").onclick=async()=>{
       if(!id.includes("@"))throw new Error("For cloud accounts, sign in with your email address.");
       const {data,error}=await cloudClient.auth.signInWithPassword({email:id,password:pass});
       if(error)throw error;
-      const {data:profile,error:pe}=await cloudClient.from('ao_profiles').select('id,username,display_name,phone,age,interests,created_at,avatar_url,bio,is_private').eq('id',data.user.id).single();
+      const {data:profile,error:pe}=await cloudClient.from('ao_profiles').select('id,username,display_name,phone,age,interests,created_at,avatar_url,bio,is_private,is_owner,followers_count,likes_count,favorites_count,comments_count').eq('id',data.user.id).single();
       if(pe)throw pe;
       const check=await fetch('/api/moderation-status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:data.user.email})});
       if(check.ok){const remote=await check.json();if(remote.configured&&remote.status==='banned') {await cloudClient.auth.signOut();return toast('This email account is banned from Anime Official');}if(remote.configured&&['restricted','suspended'].includes(remote.status)){const until=remote.restrictionUntil?new Date(remote.restrictionUntil):null;if(!until||until.getTime()>Date.now()){await cloudClient.auth.signOut();return toast((remote.status==='suspended'?'Account suspended':'Account restricted')+(until?' until '+until.toLocaleString():'')+(remote.reason?' — '+remote.reason:''));}}}
-      session={id:profile.id,name:profile.display_name,username:profile.username,email:data.user.email,phone:profile.phone||'',age:profile.age||'',interests:profile.interests||[],avatar:profile.avatar_url||null,banner:null,bio:profile.bio||'',following:0,followers:0,likes:0,created:new Date(profile.created_at).getTime(),private:!!profile.is_private,owner:false,followingList:[],followersList:[]};
+      session={id:profile.id,name:profile.display_name,username:profile.username,email:data.user.email,phone:profile.phone||'',age:profile.age||'',interests:profile.interests||[],avatar:profile.avatar_url||null,banner:null,bio:profile.bio||'',following:0,followers:Number(profile.followers_count)||0,likes:Number(profile.likes_count)||0,favorites:Number(profile.favorites_count)||0,comments:Number(profile.comments_count)||0,created:new Date(profile.created_at).getTime(),private:!!profile.is_private,owner:!!profile.is_owner,is_owner:!!profile.is_owner,followingList:[],followersList:[]};
       localStorage.setItem('ao-session',JSON.stringify(session));toast('Welcome back');enter();
     }catch(e){toast(e.message||'Cloud sign-in failed');}
     finally{b.disabled=false;b.textContent='Sign in';}
@@ -1933,7 +1934,7 @@ function renderProfile(){
     meta.textContent=born+" · "+joined;
   }
   $("#stFolw").textContent=fmt(session.following||0);$("#stFols").textContent=fmt(session.followers||0);
-  const my=clips.filter(c=>c.user===session.username);$("#stLikes").textContent=fmt(my.reduce((s,c)=>s+(c.likes||0),0));
+  const my=clips.filter(c=>c.user===session.username);$("#stLikes").textContent=fmt(session.is_owner?Number(session.likes||0):my.reduce((s,c)=>s+(c.likes||0),0));
   if(session.avatar){$("#avImg").src=session.avatar;$("#avImg").style.display="block";$("#avLet").style.display="none"}
   else{$("#avImg").style.display="none";$("#avLet").style.display="grid";$("#avLet").textContent=(session.name||"A")[0].toUpperCase()}
   if(session.banner){$("#banImg").src=session.banner;$("#banImg").style.display="block";$("#banHint").style.display="none"}
@@ -2570,7 +2571,7 @@ const OWNER_START_FOL = 10000;
 function isOwnerSession(){
   if(!session) return false;
   const o = localStorage.getItem("ao-owner");
-  return !!(session.owner || (o && o === session.username));
+  return !!(session.is_owner || session.owner || (o && o === session.username));
 }
 
 function ensureOwnerFloor(){
@@ -3517,7 +3518,27 @@ const lastKey="ao-owner-engagement-last-v5",last=Number(localStorage.getItem(las
 const scale=1+Math.min(8,Math.max(0,((session.followers||10000)-10000)/25000));
 clips.filter(c=>c.user===session.username).forEach(c=>{const age=now-(c.created||now),ageRate=age<86400000?1:age<172800000?.45:.18;const k="ao-owner-clip-v5-"+c.id;let st={carry:{}};try{st=JSON.parse(localStorage.getItem(k)||"null")||st}catch(_){}const cmtDiv=70+Math.floor(Math.random()*8),favDiv=52+Math.floor(Math.random()*5);const rates={views:48,likes:4.8,comments:48/cmtDiv,favorites:48/favDiv,shares:1.25};let changed=false;for(const [field,per10] of Object.entries(rates)){const total=(st.carry[field]||0)+per10*ageRate*scale*dt/600000;const inc=Math.floor(total);st.carry[field]=total-inc;if(inc){c[field]=(Number(c[field])||0)+inc;changed=true}}localStorage.setItem(k,JSON.stringify(st));if(changed){try{idbPut("clips",strip(c))}catch(_){}}});
 }
-function startOwnerGrowth(){if(!isOwnerSession())return;ensureOwnerFloor();if(!document.getElementById("aoOwnerSimBadge")){const n=document.createElement("div");n.id="aoOwnerSimBadge";n.className="ao-owner-note";n.innerHTML="<b>Owner Simulation Mode</b><br>Generated demo counts — not real audience activity.";const v=$("#view-profile");if(v){v.appendChild(n);setTimeout(()=>{n.classList.add("ao-note-away");setTimeout(()=>n.remove(),450)},4000)}}tickOwnerSimulation();clearInterval(startOwnerGrowth._iv);startOwnerGrowth._iv=setInterval(tickOwnerSimulation,15000);}
+async function refreshCloudOwnerStats(){
+  if(!session?.id || !session?.is_owner)return;
+  try{
+    const r=await fetch('/api/owner-growth-status',{cache:'no-store'});
+    if(!r.ok)return;
+    const data=await r.json();
+    if(!data.configured || data.ownerId!==session.id)return;
+    session.followers=Number(data.followers)||0;session.likes=Number(data.likes)||0;session.favorites=Number(data.favorites)||0;session.comments=Number(data.comments)||0;
+    localStorage.setItem('ao-session',JSON.stringify(session));
+    const f=document.querySelector('#stFols'),l=document.querySelector('#stLikes');
+    if(f)f.textContent=fmt(session.followers);if(l)l.textContent=fmt(session.likes);
+  }catch(e){console.warn('Owner stats sync unavailable',e)}
+}
+function startOwnerGrowth(){
+  if(!isOwnerSession())return;
+  if(session?.is_owner){
+    if(!document.getElementById('aoOwnerSimBadge')){const n=document.createElement('div');n.id='aoOwnerSimBadge';n.className='ao-owner-note';n.innerHTML='<b>Owner Simulation Mode</b><br>Generated demo counters · not real audience activity. Server-saved growth continues while you are away.';const v=document.getElementById('view-profile');if(v)v.appendChild(n);}
+    refreshCloudOwnerStats();clearInterval(startOwnerGrowth._iv);startOwnerGrowth._iv=setInterval(refreshCloudOwnerStats,60000);return;
+  }
+  ensureOwnerFloor();tickOwnerSimulation();clearInterval(startOwnerGrowth._iv);startOwnerGrowth._iv=setInterval(tickOwnerSimulation,AO_SIM_INTERVAL);
+}
 // Surface connection status for both Wi-Fi and mobile data. The browser uses the active route automatically.
 function updateNetBar(){
   const bar=document.getElementById('netBar'),txt=document.getElementById('netText');if(!bar)return;
